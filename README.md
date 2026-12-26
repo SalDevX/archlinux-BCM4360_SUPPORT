@@ -1,192 +1,137 @@
-<div align="center">
-    <strong style="font-size: 20px;">My personal site_<a href="https://saldevx.github.io/" target="_blank">SalDevX.github.io</a></strong>
-</div>
-<h2 align="center" ><strong style="font-size: 36px;"> 🫴✨ Custom Arch Linux ISO with BCM4360 Support 🧙 </strong></h2>
+# BCM4360 Wi-Fi on Arch Linux (MacBook Pro)
 
 <p align="center">
-  <img src="images/bcm4360.png" alt="Arch Linux Logo" 
-       style=" padding: 5px; width: 500px;">
+  <img src="images/bcm4360.webp" alt="Arch Linux with Broadcom BCM4360 support" width="500">
 </p>
 
----
-
-###  This guide provides a **step-by-step** process to create a custom Arch Linux ISO with 
-# **Broadcom BCM4360 WiFi support**.
-
-GitHub Repository: [archlinux-BCM4360_SUPPORT](https://github.com/SalDevX/archlinux-BCM4360_SUPPORT.git)
-
----
-
-## **Clone the Repository**
-Start by cloning the repository containing all necessary configurations:
-```bash
-❯ cd ~/Desktop
-❯ git clone https://github.com/SalDevX/archlinux-BCM4360_SUPPORT.git
-❯ cd archlinux-BCM4360_SUPPORT
-```
-
----
-
-## **Install Required Packages**
-Ensure you have the necessary dependencies installed:
-```bash
-❯ sudo pacman -S archiso
-```
----
-
-## **Build the Custom ISO** <img src="images/Arch_Linux__Crystal__icon.svg" width="40"  style="vertical-align: middle;"> 
-
-
-Execute the following command inside the repository directory:
+**The short answer:** the BCM4360 needs Broadcom's own driver, `wl`, which Arch packages as `broadcom-wl-dkms`. On an installed Arch system with any internet connection:
 
 ```bash
-
-❯ cd ~/Desktop/archlinux-BCM4360_SUPPORT
-❯ mkdir -p ~/archiso-tmp
-❯ sudo chown -R $USER:$USER ~/archiso-tmp
-❯ sudo mkarchiso -v -w ~/archiso-tmp -o ~/Desktop/custom-archiso .
+sudo pacman -Syu --needed broadcom-wl-dkms linux-headers networkmanager
+sudo systemctl enable NetworkManager
+sudo reboot
 ```
-This will generate the ISO in `~/Desktop/custom-archiso/`.
 
----
+Install the headers for the kernel you run: `linux-lts-headers` for `linux-lts`, `linux-zen-headers` for `linux-zen`. DKMS then rebuilds the driver at each kernel update. If you already use another network manager, keep it and leave NetworkManager out.
 
+No internet without the Wi-Fi? See [Getting online the first time](#getting-online-the-first-time).
 
+> [!WARNING]
+> This driver is closed source and no longer maintained. The kernel itself says it is "incompatible with Linux kernel security mitigations" and recommends replacing the hardware. For anything sensitive, a USB Wi-Fi adapter with a driver in the kernel, or Ethernet, is the safer choice.
 
-## <b>Burn the ISO to a USB Drive</b> <img src="images/usb.png" width="40" style="vertical-align: middle; margin-left: 20px;">
+## Last checked: 26 December 2026
 
+| What | Result |
+| --- | --- |
+| `broadcom-wl-dkms` 6.30.223.271-50 on `linux-lts` 6.18.68 | In daily use on a 2013 MacBook Pro (MacBookPro11,2) |
+| Release 51 on `linux` 7.3.11 and `linux-lts` 6.18.71 | Compiles; not run on a Mac |
+| The ISO below, built with `archiso` 92 | Builds (2.8 GB with light compression), with the driver in it for both kernels. Starts in a virtual machine, where the driver loads; not tried on a Mac |
 
-### Use `dd` to flash the ISO onto a USB drive:
+## Is this your card?
+
 ```bash
-❯ sudo dd if=~/Desktop/custom-archiso/archlinux-BCM4360_SUPPORT.iso of=/dev/sdX bs=1M status=progress && sync
+lspci -nn | grep -i network
 ```
 
-Replace `/dev/sdX` with your actual USB device (e.g., `/dev/sdb`). Alternatively, use a tool like **balenaEtcher** for a graphical interface.
+| ID | Chip | Driver |
+| --- | --- | --- |
+| `14e4:43a0` | BCM4360 | `broadcom-wl-dkms`: this guide |
+| `14e4:43ba` | BCM43602 | `brcmfmac`, already in the kernel. Don't install `wl` |
+| `14e4:4331` | BCM4331 | `b43`, in the kernel, with firmware from the AUR (`b43-firmware`) |
 
----
+Only the first was tested here. For any other ID, see the [ArchWiki's Broadcom page](https://wiki.archlinux.org/title/Broadcom_wireless).
 
-## **Boot from USB**
-- Insert the USB drive into your MacBook Pro 2009 / early 2015.
-- Restart and hold down the **Option key** to select the boot device.
-- Choose the custom **Arch Linux ISO** and proceed with installation.
+## Getting online the first time
 
----
+The driver has to be downloaded, and without it there is no Wi-Fi. Pick one:
 
-## **The WiFi should work out of the** <img src="images/open-box.png" width="40"  style="vertical-align: sub;"> 
+1. **Phone by USB (simplest).** Boot the official Arch ISO, plug in an Android phone and turn on USB tethering. It appears as a wired connection.
+2. **Ethernet**, through a Thunderbolt or USB adapter.
+3. **An ISO with the driver in it**, built below. For when you have neither.
 
+Whichever you use, **install the driver in the new system too**, or it will have no Wi-Fi after the restart. Inside `arch-chroot`:
 
-
-## **Troubleshooting**
-### **WiFi Not Working?**
-Try manually loading the driver:
 ```bash
-❯ modprobe -r b43 ssb brcm80211 brcmfmac brcmsmac bcma
-❯ modprobe wl
+pacman -S --needed linux-headers broadcom-wl-dkms networkmanager
+systemctl enable NetworkManager
 ```
-If needed, restart NetworkManager:
+
+## Build an ISO with the driver in it
+
+This needs a computer running Arch, with an internet connection.
+
 ```bash
-❯ systemctl restart NetworkManager
+sudo pacman -S --needed archiso git
+git clone https://github.com/SalDevX/archlinux-BCM4360_SUPPORT.git
+cd archlinux-BCM4360_SUPPORT
+sudo mkarchiso -v -w ~/archiso-tmp -o ~/custom-archiso .
 ```
 
----
+The ISO is `~/custom-archiso/archlinux-BCM4360_SUPPORT-<date>-x86_64.iso`. Afterwards `~/archiso-tmp` can be deleted (`sudo rm -r ~/archiso-tmp`).
 
+### Write it to a USB drive
 
-## **Done!** You now have a fully custom **Arch Linux ISO** with **Broadcom BCM4360 WiFi support**! 
+Find the drive with `lsblk`. **Everything on it is erased, so check the name twice.** Use the whole drive (`/dev/sdb`), not a partition (`/dev/sdb1`):
 
-# Network Setup in Live Installation
-
-This guide explains how to set up networking **during the live installation** of the custom Arch Linux ISO with BCM4360 support.
-
----
-
-## **Stop Mirror Service**
-To prevent connectivity loops due to missing network access, stop the mirror service:
 ```bash
-❯ systemctl stop reflector.service
-❯ systemctl stop reflector.timer
+sudo dd if="$(ls -t ~/custom-archiso/*.iso | head -1)" of=/dev/sdX bs=4M conv=fsync oflag=direct status=progress
 ```
 
----
+### Start the Mac from it
 
-## **Start NetworkManager**
-Enable and start **NetworkManager** to manage WiFi connections:
+Hold **Option (⌥)** while it starts, and choose the USB drive (often shown as "EFI Boot").
+
+### Connect to Wi-Fi in the live system
+
+The ISO starts `iwd` and `systemd-networkd`. Turn them off until the next restart, so that they don't compete with NetworkManager for the card (a warning about "triggering units" is harmless). `reflector`, which picks the mirrors, waits until you're connected:
+
 ```bash
-❯ systemctl start NetworkManager
+systemctl stop reflector
+systemctl mask --runtime --now iwd systemd-networkd
+systemctl start NetworkManager
+nmcli device wifi list
+nmcli device wifi connect "YOUR_NETWORK" --ask
+ping -c 3 archlinux.org
+systemctl start reflector
 ```
 
-Verify available WiFi networks:
+Then follow the [installation guide](https://wiki.archlinux.org/title/Installation_guide), and don't forget the driver in the new system (above).
+
+## Troubleshooting
+
+**Which driver is in use?** This should say `Kernel driver in use: wl`:
+
 ```bash
-❯ nmcli device wifi list
+lspci -nnk | grep -iA3 network
 ```
 
----
+**It isn't `wl`.** Load it by hand. "Module not found" from the first command is harmless:
 
-## **Connect to WiFi**
-Find your network's **UUID** from the list and use it to connect:
 ```bash
-❯ nmcli device wifi connect <UUID> password <your_wifi_password>
+for m in b43 brcmsmac brcmfmac bcma ssb; do sudo modprobe -r "$m"; done
+sudo modprobe wl
 ```
-Alternatively, connect using the **SSID**:
+
+**`modprobe: FATAL: Module wl not found`.** The driver wasn't built for the kernel you're running. `dkms status` should list `broadcom-wl` as `installed` for the version `uname -r` prints. If it doesn't, install that kernel's headers, restart if the kernel was just updated, and run:
+
 ```bash
-❯ nmcli device wifi connect "SSID_NAME" password "your_wifi_password"
+sudo dkms autoinstall
 ```
 
-Check if the connection is successful:
-```bash
-❯ nmcli connection show
-```
+**The build fails after a kernel update.** Start `linux-lts` instead, with `linux-lts-headers` installed. It changes less often, so keeping it as a second kernel is a good safety net.
 
----
+**The network is listed but won't connect.** Check whether it is WPA3 only. This driver is from before WPA3, so set the router to WPA2 or mixed WPA2/WPA3.
 
-## **Restart Mirror Service**
-Once connected, restart the mirror service:
-```bash
-❯ systemctl start reflector.service
-❯ systemctl start reflector.timer
-```
+## Prebuilt ISO (February 2025)
 
----
+[Download from Google Drive](https://drive.google.com/uc?export=download&id=1T7eOPBnpQysCpjo_9NMvmkim7hK84Oin) (2.0 GB).
 
-## **Done!** You are now connected to WiFi and can proceed with the Arch Linux installation! 
+It is **old**: its packages and signing keys date from 13 February 2025, so installing from it may fail with signature errors until you run `pacman -Sy archlinux-keyring` in the live system. Building your own is better if you can. It was tested when it was made on MacBook Pros from 2009 to early 2015.
 
+## Help
 
+Open an [issue](https://github.com/SalDevX/archlinux-BCM4360_SUPPORT/issues) with your Mac's model and the output of `lspci -nnk | grep -iA3 network`, `uname -r` and `dkms status`.
 
-
-
-For updates and contributions, visit [archlinux-BCM4360_SUPPORT](https://github.com/SalDevX/archlinux-BCM4360_SUPPORT.git).
-
-
-
-Here's a sleek and fancy version with better readability and a modern touch:  
-
----
-
-### 🚀 **Prebuilt Arch Linux ISO with Broadcom Support**  
-
-If you don’t have the setup to build your own custom ISO, you can **download a prebuilt Arch Linux ISO**. 
- 
-
-✅ **Includes:**  
-- `broadcom-wl-dkms` for Wi-Fi support  
-- Essential packages for a smooth live installation  
-
-⚠️ **Compatibility Notice:**  
-This ISO has been tested on **MacBook Pro (2009–e.2015) models** with Broadcom Wi-Fi. **Other models may have varying compatibility.**  
-
----
-
-<br></br>
-
-
-<p align="center">
-    <a href="https://drive.google.com/uc?export=download&id=1T7eOPBnpQysCpjo_9NMvmkim7hK84Oin">
-        <img src="images/downloading.svg" alt="Download ISO" width="200">
-    </a>
-</p>
-<div align="center">
-    <strong style="font-size: 20px;">Download with Cloud Drive</strong>
-</div>
-
-
-
-
-
+<!-- DONATION LINK: put the address in and uncomment.
+If this got your Wi-Fi working, you can [buy me a coffee](https://ko-fi.com/YOUR_NAME).
+-->
